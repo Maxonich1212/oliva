@@ -1,7 +1,7 @@
 // Демо-данные: как будто человек уже неделю идёт по плану.
 // Все цифры — примеры, не чьи-то настоящие данные.
 import { putMany, get } from './store'
-import { todayKey, addDays, parseKey, keyOf, dayMeals, diffDays } from './plan'
+import { todayKey, addDays, parseKey, keyOf, dayMeals, diffDays, DEFAULTS } from './plan'
 
 const mondayOf = (k) => {
   const d = parseKey(k)
@@ -16,7 +16,8 @@ const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280)
 export function seedDemo() {
   if (get('settings')) return
   const today = todayKey()
-  const start = addDays(mondayOf(today), -7) // идёт вторая неделя плана
+  // то же меню и та же дата старта, что в основном приложении
+  const start = diffDays(today, DEFAULTS.startDate) >= 0 ? DEFAULTS.startDate : addDays(mondayOf(today), -7)
   const w = []
   const put = (id, kind, data) => w.push({ id, kind, data })
 
@@ -35,16 +36,17 @@ export function seedDemo() {
       const skip = !isToday && i === 3 && m.slot === 's'
       put(`meal:${k}:${m.slot}`, 'meal', { status: skip ? 'skipped' : 'eaten', at: parseKey(k).getTime() + (8 + j * 4) * 3600e3 })
       if (skip) return
-      const base = Math.max(0, 1.8 - i * 0.2)
+      const base = Math.max(0, 1.8 - i * 0.09)
       const score = Math.max(0, Math.min(3, Math.round(base + (rnd() - 0.5) * 1.4)))
       if (rnd() < 0.8) put(`feel:${k}:${m.slot}`, 'feel', { score, tags: score >= 2 ? ['Газы'] : score === 1 ? ['Тяжесть'] : [], at: Date.now() })
     })
     put('water:' + k, 'water', { n: isToday ? 3 : 5 + Math.round(rnd() * 3) })
   }
 
-  // вес по понедельникам
-  put('body:' + start, 'body', { kg: 72, waist: 86 })
-  if (days >= 7) put('body:' + addDays(start, 7), 'body', { kg: 71.2, waist: 84.5 })
+  // вес по понедельникам: около −0,6 кг в неделю
+  for (let wk = 0; wk * 7 <= days; wk++) {
+    put('body:' + addDays(start, wk * 7), 'body', { kg: Math.round((72 - wk * 0.6 - (wk ? rnd() * 0.2 : 0)) * 10) / 10, waist: Math.round((86 - wk * 0.8) * 10) / 10 })
+  }
 
   // анализы «до старта» — примерные значения
   put('lab:' + addDays(start, -10), 'lab', { chol: 6.0, tg: 3.4, hdl: 1.0, ldl: 3.6, glu: 5.0 })
