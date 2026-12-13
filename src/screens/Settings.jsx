@@ -3,7 +3,7 @@ import { Bell, BellOff, Download } from 'lucide-react'
 import { useUpdate, checkUpdate, applyUpdate } from '../lib/update'
 import { PUSH_TYPES, pushPrefs, pushSupport, enablePush, disablePush, testPush } from '../lib/push'
 import { CalendarPlus, LogOut, RefreshCw, Cloud } from 'lucide-react'
-import { useStore, signOut, syncNow, leaveOffline } from '../lib/store'
+import { useStore, signOut, syncNow, leaveOffline, DEMO, exitDemo } from '../lib/store'
 import { settings, saveSettings, todayKey, diffDays, fmtDay } from '../lib/plan'
 import { downloadIcs } from '../lib/ics'
 import { Sheet, Stepper, Segmented } from '../components/ui'
@@ -89,7 +89,12 @@ function Body({ theme, setTheme }) {
       </Group>
 
       <Group title="Аккаунт">
-        {user ? (
+        {DEMO ? (
+          <>
+            <div className="small muted">Это демо: все цифры — примеры, а изменения пропадут, когда закроешь вкладку.</div>
+            <button className="btn primary block" onClick={exitDemo}>Создать своё меню</button>
+          </>
+        ) : user ? (
           <>
             <div className="row" style={{ gap: 10 }}>
               <Cloud size={18} color="var(--olive)" />
@@ -183,7 +188,9 @@ function PushGroup({ user, st }) {
   }
   return (
     <Group title="Уведомления">
-      {!user ? (
+      {DEMO ? (
+        <div className="small muted">В демо уведомления выключены — они работают в своём аккаунте.</div>
+      ) : !user ? (
         <div className="small muted">Уведомления работают после входа в аккаунт.</div>
       ) : sup === 'install' ? (
         <div className="small" style={{ color: 'var(--ink2)' }}>

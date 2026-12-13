@@ -5,10 +5,25 @@ import { sb } from './supabase'
 // Локально — localStorage (источник правды для экрана), Supabase — синхронизация между устройствами.
 // Конфликты: побеждает более поздний updated_at.
 
-const LS = 'oliva:v1'
+// Демо по ссылке ?demo: без входа, данные — примеры, живут только в этой вкладке и не трогают настоящие
+const ssGet = (k) => {
+  try {
+    return sessionStorage.getItem(k)
+  } catch {
+    return null
+  }
+}
+try {
+  if (new URLSearchParams(location.search).has('demo')) sessionStorage.setItem('oliva:demo', '1')
+} catch {
+  /* без sessionStorage демо просто не включится */
+}
+export const DEMO = ssGet('oliva:demo') === '1'
+const LS = DEMO ? 'oliva:demo:v1' : 'oliva:v1'
+const box = () => (DEMO ? sessionStorage : localStorage)
 const load = () => {
   try {
-    return JSON.parse(localStorage.getItem(LS)) || {}
+    return JSON.parse(box().getItem(LS)) || {}
   } catch {
     return {}
   }
@@ -18,7 +33,7 @@ const saved = load()
 let state = {
   ready: false,
   user: null,
-  offline: !!saved.offline, // режим без входа
+  offline: DEMO || !!saved.offline, // режим без входа
   records: saved.records || {},
   sync: { status: 'idle', at: saved.syncAt || null, error: null },
   toast: null,
@@ -30,7 +45,7 @@ const listeners = new Set()
 
 function persist() {
   try {
-    localStorage.setItem(
+    box().setItem(
       LS,
       JSON.stringify({ records: state.records, dirty: [...dirty], cursor, owner, offline: state.offline, syncAt: state.sync.at }),
     )
@@ -185,6 +200,10 @@ function setUser(user) {
 }
 
 export function initAuth() {
+  if (DEMO) {
+    emit({ ready: true, user: null, offline: true })
+    return
+  }
   sb.auth.getSession().then(({ data }) => setUser(data.session?.user || null))
   sb.auth.onAuthStateChange((_e, session) => {
     const u = session?.user || null
@@ -216,4 +235,14 @@ export function goOffline() {
 export function leaveOffline() {
   emit({ offline: false })
   persist()
+}
+
+export function exitDemo() {
+  try {
+    sessionStorage.removeItem('oliva:demo')
+    sessionStorage.removeItem('oliva:demo:v1')
+  } catch {
+    /* ничего */
+  }
+  location.href = location.pathname
 }
