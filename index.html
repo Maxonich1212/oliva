@@ -32,6 +32,45 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // Страховка: если файл стилей не загрузился (обрыв сети, старый кэш) —
+      // несколько раз подгружаем его заново, потом один раз чистим кэш и перезагружаемся,
+      // а если и это не помогло — показываем понятную кнопку «Обновить».
+      (function () {
+        var styled = function () { return !!getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() }
+        var css = function () { return document.querySelector('link[rel="stylesheet"][href*="assets/"]') }
+        var tries = 0
+        function retry() {
+          if (styled()) { try { sessionStorage.removeItem('oliva:healed') } catch (e) {} ; var m = document.getElementById('css-fail'); if (m) m.remove(); return }
+          tries++
+          var l = css()
+          if (l && tries <= 3) {
+            var n = l.cloneNode()
+            n.href = l.href.split('?')[0] + '?r=' + Date.now()
+            l.after(n)
+            setTimeout(retry, tries === 1 ? 2000 : 4000)
+            return
+          }
+          var healed = false
+          try { healed = !!sessionStorage.getItem('oliva:healed'); sessionStorage.setItem('oliva:healed', '1') } catch (e) {}
+          if (!healed) {
+            var go = function () { location.replace(location.pathname + '?r=' + Date.now()) }
+            if (window.caches) caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k) })) }).then(go, go)
+            else go()
+            return
+          }
+          if (document.getElementById('css-fail')) return
+          var d = document.createElement('div')
+          d.id = 'css-fail'
+          d.style.cssText = 'position:fixed;inset:0;z-index:2000;background:#f3ede3;color:#2f2c25;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font:16px -apple-system,system-ui,sans-serif;text-align:center;padding:24px'
+          d.innerHTML = '<img src="./icon-180.png" width="72" height="72" style="border-radius:16px"><b style="font-size:20px">Не загрузилось оформление</b><span style="color:#8f8778">Похоже, пропал интернет. Проверь связь и нажми «Обновить».</span><button style="background:#6e7d4e;color:#fff;border:0;border-radius:999px;padding:12px 28px;font:700 16px -apple-system,system-ui,sans-serif">Обновить</button>'
+          d.querySelector('button').onclick = function () { try { sessionStorage.removeItem('oliva:healed') } catch (e) {} ; location.replace(location.pathname + '?r=' + Date.now()) }
+          document.body.appendChild(d)
+          setInterval(retry, 5000)
+        }
+        window.addEventListener('load', function () { setTimeout(retry, 1000) })
+      })()
+    </script>
     <!-- iPhone не даёт веб-приложениям запретить поворот, поэтому в горизонтальном положении показываем заставку -->
     <div class="rotate-lock" aria-hidden="true">
       <div class="rotate-phone"></div>

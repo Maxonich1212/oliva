@@ -1,26 +1,71 @@
-// Офлайн-кэш: сеть в приоритете для страницы, кэш — для статики. Версия меняется при каждой сборке.
-const CACHE = 'oliva-__BUILD__'
+// Офлайн-кэш.
+// • Страница (index.html) — всегда свежая из сети, мимо кэша браузера; без сети — последняя сохранённая.
+// • Файлы сборки (assets/*) — в общем кэше, который НЕ чистится при обновлении: их имена уникальны,
+//   поэтому старая страница всегда найдёт свои стили и скрипты. Храним последние ~80 файлов.
+const SHELL = 'oliva-shell-__BUILD__'
+const ASSETS = 'oliva-assets'
+const fresh = (url) => fetch(url, { cache: 'no-store', credentials: 'same-origin' })
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'])))
+  e.waitUntil(
+    caches.open(SHELL).then((c) =>
+      Promise.all(['./', './index.html'].map((u) => fresh(u).then((r) => r.ok && c.put(u, r)))).catch(() => {}),
+    ),
+  )
   self.skipWaiting()
 })
+
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
+  e.waitUntil(
+    caches
+      .keys()
+      .then((ks) => Promise.all(ks.filter((k) => k !== SHELL && k !== ASSETS).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  )
 })
+
+async function trim() {
+  const c = await caches.open(ASSETS)
+  const keys = await c.keys()
+  for (const k of keys.slice(0, Math.max(0, keys.length - 80))) await c.delete(k)
+}
+
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url)
   if (e.request.method !== 'GET' || u.origin !== location.origin) return
   // файл версии — всегда из сети, иначе обновление не заметить
   if (u.pathname.endsWith('/version.json')) return
+
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).then((r) => { const c = r.clone(); caches.open(CACHE).then((x) => x.put('./index.html', c)); return r }).catch(() => caches.match('./index.html')))
+    e.respondWith(
+      fresh(e.request.url)
+        .then((r) => {
+          if (r.ok) {
+            const c = r.clone()
+            caches.open(SHELL).then((x) => x.put('./index.html', c))
+          }
+          return r
+        })
+        .catch(() => caches.match('./index.html')),
+    )
     return
   }
+
+  const hashed = u.pathname.includes('/assets/')
   e.respondWith(
-    caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => {
-      if (r.ok) { const c = r.clone(); caches.open(CACHE).then((x) => x.put(e.request, c)) }
-      return r
-    })),
+    caches.match(e.request).then(
+      (hit) =>
+        hit ||
+        fetch(e.request).then((r) => {
+          // кладём в кэш только настоящий файл (не страницу ошибки)
+          const type = r.headers.get('content-type') || ''
+          if (r.ok && !type.includes('text/html')) {
+            const c = r.clone()
+            caches.open(hashed ? ASSETS : SHELL).then((x) => x.put(e.request, c)).then(() => hashed && trim())
+          }
+          return r
+        }),
+    ),
   )
 })
 
