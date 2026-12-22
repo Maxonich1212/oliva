@@ -47,6 +47,6 @@ export function startUpdateChecks() {
   checkUpdate()
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkUpdate())
   setInterval(checkUpdate, 30 * 60_000)
-  // если новый сервис-воркер включился сам — тоже предлагаем обновиться
-  navigator.serviceWorker?.addEventListener('controllerchange', () => set({ available: true }))
+  // новый сервис-воркер включается и при самой первой установке, поэтому сверяем версию, а не показываем плашку сразу
+  navigator.serviceWorker?.addEventListener('controllerchange', () => checkUpdate())
 }

@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Count, Leaves, Tick } from '../components/Motion'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Settings, ChevronLeft, ChevronRight, Check, CheckCheck, Moon, Briefcase, ShoppingBasket, CloudOff, Cloud, RefreshCw } from 'lucide-react'
+import { Settings, ChevronLeft, ChevronRight, CheckCheck, Moon, Briefcase, ShoppingBasket, CloudOff, Cloud, RefreshCw } from 'lucide-react'
 import { useStore, get, put } from '../lib/store'
 import { settings, dayMeals, dayTotals, phase, phaseLabel, planAt, markDay, fmtDay, weekday, addDays, todayKey, parseKey, mondayOf, weekdayShort, prepFor, setStatus, diffDays } from '../lib/plan'
 import { TestCard, TestsSheet } from '../components/Tests'
 import { SLOT_NAME } from '../data/recipes'
 import { MealSheet, markEaten } from '../components/MealSheet'
 import { Macro, Sheet } from '../components/ui'
+import { tasksN, plural } from '../lib/text'
 import { feelId, FEELS } from '../components/FeelPrompt'
 import { PrepSheet, usePrep } from '../components/PrepSheet'
 
@@ -31,6 +33,16 @@ export default function Today({ day, setDay, openSettings, goShop }) {
   const prep = prepFor(tomorrow, st)
   const tMeals = dayMeals(tomorrow, st)
   const tDinner = tMeals?.[3]
+
+  // все четыре приёма отмечены только что — маленький праздник
+  const [leaves, setLeaves] = useState(0)
+  const doneN = meals ? meals.filter((m) => m.status === 'eaten').length : 0
+  const prevDone = useRef({ day, n: doneN })
+  useEffect(() => {
+    const p = prevDone.current
+    if (p.day === day && p.n < 4 && doneN === 4) setLeaves(Date.now())
+    prevDone.current = { day, n: doneN }
+  }, [day, doneN])
 
   return (
     <div>
@@ -57,7 +69,7 @@ export default function Today({ day, setDay, openSettings, goShop }) {
       {!meals ? (
         <BeforeStart st={st} setDay={setDay} goShop={goShop} onPrep={prepInfo.left.length ? () => setPrepOpen(true) : null} />
       ) : (
-        <>
+        <div key={day} className="enter">
           {day === today && ph.stage === 1 && ph.after && (
             <motion.button whileTap={{ scale: 0.98 }} className="card row" style={{ marginTop: 16, gap: 12, width: '100%', textAlign: 'left', background: 'var(--olive-soft)', boxShadow: 'none' }} onClick={() => setTestsOpen(true)}>
               <span style={{ fontSize: 26 }}>🎉</span>
@@ -76,12 +88,12 @@ export default function Today({ day, setDay, openSettings, goShop }) {
               <div>
                 <div className="eyebrow">План на день</div>
                 <div className="num" style={{ fontFamily: 'var(--serif)', fontSize: 34, fontWeight: 600, lineHeight: 1.1, marginTop: 4 }}>
-                  {Math.round(plan.k)} <span className="small muted" style={{ fontFamily: 'var(--sans)' }}>ккал</span>
+                  <Count value={plan.k} /> <span className="small muted" style={{ fontFamily: 'var(--sans)' }}>ккал</span>
                 </div>
               </div>
               <div className="small muted num" style={{ textAlign: 'right' }}>
                 съедено
-                <div style={{ fontWeight: 800, color: 'var(--ink)', fontSize: 16 }}>{Math.round(eaten.k)}</div>
+                <div style={{ fontWeight: 800, color: 'var(--ink)', fontSize: 16 }}><Count value={eaten.k} /></div>
               </div>
             </div>
             <div className="bar" style={{ margin: '12px 0 14px' }}>
@@ -95,7 +107,7 @@ export default function Today({ day, setDay, openSettings, goShop }) {
               <span style={{ fontSize: 26 }}>🧺</span>
               <div className="grow">
                 <div className="h3">День заготовок</div>
-                <div className="tiny" style={{ color: 'var(--ink2)' }}>{prepInfo.left.length} задач · ≈ {prepInfo.minutes} мин — и будни станут проще</div>
+                <div className="tiny" style={{ color: 'var(--ink2)' }}>{tasksN(prepInfo.left.length)} · ≈ {prepInfo.minutes} мин — и будни станут проще</div>
               </div>
               <ChevronRight size={18} className="muted" />
             </motion.button>
@@ -134,10 +146,11 @@ export default function Today({ day, setDay, openSettings, goShop }) {
           )}
 
           <FeelDay meals={meals} />
-        </>
+        </div>
       )}
       <MealSheet sel={sel} onClose={() => setSel(null)} />
       <PrepSheet open={prepOpen} onClose={() => setPrepOpen(false)} />
+      <Leaves run={leaves} onDone={() => setLeaves(0)} />
       <TestsSheet open={testsOpen} onClose={() => setTestsOpen(false)} />
     </div>
   )
@@ -205,6 +218,7 @@ function MealCard({ m, onOpen }) {
   const done = m.status === 'eaten'
   const skip = m.status === 'skipped'
   const feel = get(feelId(m.k, m.slot))
+  const [pop, setPop] = useState(false)
   return (
     <motion.div layout whileTap={{ scale: 0.985 }} className="card row" style={{ padding: 12, gap: 12, opacity: skip ? 0.55 : 1 }} onClick={onOpen}>
       <div className={'dish ' + m.slot} style={{ filter: done ? 'saturate(.6)' : 'none' }}>{it.emoji}</div>
@@ -227,17 +241,20 @@ function MealCard({ m, onOpen }) {
         whileTap={{ scale: 0.85 }}
         onClick={(e) => {
           e.stopPropagation()
+          setPop(!done)
           if (done) setStatus(m, null)
           else markEaten(m)
         }}
         aria-label="Съела"
+        aria-pressed={done}
+        className={pop ? 'pop' : ''}
         style={{
           width: 40, height: 40, borderRadius: 14, display: 'grid', placeItems: 'center', flex: 'none',
-          background: done ? 'var(--olive)' : 'var(--card2)', color: done ? 'var(--card)' : 'var(--muted)',
+          background: done ? 'var(--olive)' : 'var(--card2)', color: done ? 'var(--on-olive)' : 'var(--muted)',
           boxShadow: done ? 'none' : 'inset 0 0 0 1.5px var(--line)',
         }}
       >
-        <Check size={20} strokeWidth={done ? 3 : 2} />
+        <Tick on={done} />
       </motion.button>
     </motion.div>
   )
@@ -264,7 +281,7 @@ function WeekStrip({ day, setDay, st }) {
               onClick={() => setDay(k)}
               style={{
                 flex: 1, padding: '8px 0 7px', borderRadius: 16, position: 'relative',
-                color: on ? 'var(--card)' : k === today ? 'var(--olive)' : 'var(--ink2)',
+                color: on ? 'var(--on-olive)' : k === today ? 'var(--olive)' : 'var(--ink2)',
               }}
             >
               {on && <motion.span layoutId="daypill" style={{ position: 'absolute', inset: 0, background: 'var(--olive)', borderRadius: 16 }} transition={{ type: 'spring', damping: 30, stiffness: 400 }} />}
@@ -273,7 +290,7 @@ function WeekStrip({ day, setDay, st }) {
                 <span style={{ display: 'block', fontWeight: 800, fontSize: 16 }}>{parseKey(k).getDate()}</span>
                 <span style={{ display: 'flex', gap: 2, justifyContent: 'center', marginTop: 3, height: 4 }}>
                   {ms && [0, 1, 2, 3].map((j) => (
-                    <i key={j} style={{ width: 4, height: 4, borderRadius: 2, background: j < eaten ? (on ? 'var(--card)' : 'var(--olive)') : on ? 'rgba(255,255,255,.35)' : 'var(--line)' }} />
+                    <i key={j} style={{ width: 4, height: 4, borderRadius: 2, background: j < eaten ? (on ? 'var(--on-olive)' : 'var(--olive)') : on ? 'rgba(255,255,255,.35)' : 'var(--line)' }} />
                   ))}
                 </span>
               </span>

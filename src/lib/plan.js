@@ -216,7 +216,7 @@ function usageOf(m) {
 const stockId = (id) => `pantry:${id}`
 export const stockOf = (id) => get(stockId(id))?.qty || 0
 
-export function setStatus(m, status) {
+export function setStatus(m, status, bulk) {
   const prev = m.rec
   const writes = []
   // откат прошлого списания
@@ -245,7 +245,7 @@ export function setStatus(m, status) {
   writes.push({
     id: mealId(m.k, m.slot),
     kind: 'meal',
-    data: { ...prev, status: status || null, used: used || undefined, cookedFor: cookedFor || undefined, at: Date.now() },
+    data: { ...prev, status: status || null, used: used || undefined, cookedFor: cookedFor || undefined, at: Date.now(), bulk: bulk || undefined },
   })
   putMany(writes)
 }
@@ -254,7 +254,7 @@ export function setStatus(m, status) {
 export function markDay(k) {
   for (const slot of ['b', 'l', 's', 'd']) {
     const m = meal(k, slot) // заново после каждой записи: обед зависит от ужина, запасы меняются
-    if (m && !m.status) setStatus(m, 'eaten')
+    if (m && !m.status) setStatus(m, 'eaten', true)
   }
 }
 

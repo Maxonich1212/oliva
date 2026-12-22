@@ -7,7 +7,7 @@ import { Sheet, Stepper, Macro } from './ui'
 import { ING } from '../data/ingredients'
 import { RECIPES, REC, SLOT_NAME } from '../data/recipes'
 import { READY, LABEL_TIPS } from '../data/ready'
-import { meal, replaceEverywhere, originalOf, missingFor, setStatus, swapMeal, setAmounts, fmtQty, nutrition, stockOf, settings, fmtDay, weekday, addDays, baseAmounts } from '../lib/plan'
+import { meal, replaceEverywhere, originalOf, missingFor, setStatus, swapMeal, setAmounts, fmtQty, nutrition, stockOf, settings, fmtDay, weekdayAcc, addDays, baseAmounts } from '../lib/plan'
 import { toast, useStore } from '../lib/store'
 
 export const askFeel = (m) => {
@@ -112,7 +112,7 @@ function View({ m, setMode, onClose, onCook }) {
         <div className="card flat row" style={{ gap: 12 }}>
           <span style={{ fontSize: 22 }}>👩‍🍳</span>
           <div className="small">
-            Готовь <b>2 порции</b>: вторую разложи в контейнер — это обед на {weekday(addDays(m.k, 1))}. Ниже количества уже на 2 порции.
+            Готовь <b>2 порции</b>: вторую разложи в контейнер — это обед на {weekdayAcc(addDays(m.k, 1))}. Ниже количества уже на 2 порции.
           </div>
         </div>
       )}

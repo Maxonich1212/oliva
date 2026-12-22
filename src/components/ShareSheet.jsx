@@ -4,6 +4,7 @@ import { MessageCircle, Copy, Image as ImageIcon, FileText } from 'lucide-react'
 import { Sheet } from './ui'
 import { toText, toPng, toPdf, shareFile } from '../lib/share'
 import { toast } from '../lib/store'
+import { plural } from '../lib/text'
 
 // «Поделиться списком»: текстом в мессенджер, скопировать, картинкой или PDF
 export function ShareSheet({ open, onClose, doc }) {
@@ -19,6 +20,7 @@ export function ShareSheet({ open, onClose, doc }) {
     }
   }
   const text = doc ? toText(doc) : ''
+  const count = doc ? doc.sections.reduce((a, s) => a + s.items.length, 0) : 0
   const opts = [
     ['text', MessageCircle, 'Отправить текстом', 'в Telegram, WhatsApp, заметки', async () => {
       if (navigator.share) await navigator.share({ text })
@@ -48,7 +50,7 @@ export function ShareSheet({ open, onClose, doc }) {
     <Sheet open={open} onClose={onClose} title="Поделиться списком">
       {doc && (
         <div className="stack" style={{ gap: 10 }}>
-          <div className="small muted">{doc.subtitle} · {doc.sections.reduce((a, s) => a + s.items.length, 0)} позиций</div>
+          <div className="small muted">{doc.subtitle} · {count} {plural(count, 'позиция', 'позиции', 'позиций')}</div>
           {opts.map(([k, Icon, title, hint, fn]) => (
             <motion.button key={k} whileTap={{ scale: 0.98 }} className="card row" style={{ gap: 14, textAlign: 'left', opacity: busy && busy !== k ? 0.5 : 1 }} disabled={!!busy} onClick={() => run(k, fn)}>
               <span style={{ width: 42, height: 42, borderRadius: 14, background: 'var(--olive-soft)', color: 'var(--olive)', display: 'grid', placeItems: 'center', flex: 'none' }}>

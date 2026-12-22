@@ -22,7 +22,7 @@ export default function Pantry() {
   const groups = DEPTS.map(([d, n, e]) => [d, n, e, inStock.filter((p) => ING[p.id].dept === d)]).filter((g) => g[3].length)
 
   return (
-    <div>
+    <div className="enter">
       <div className="eyebrow" style={{ marginTop: 10 }}>Что есть дома</div>
       <h1 className="h1" style={{ marginTop: 6 }}>Запасы</h1>
       <div className="small muted" style={{ marginTop: 6 }}>Покупки добавляются сюда сами, а когда отмечаешь «Съела» — продукты списываются.</div>

@@ -37,6 +37,8 @@ let state = {
   records: saved.records || {},
   sync: { status: 'idle', at: saved.syncAt || null, error: null },
   toast: null,
+  // loaded — данные из облака хотя бы раз подгружались (до этого на новом телефоне не показываем приветствие)
+  loaded: !!saved.syncAt,
 }
 let dirty = new Set(saved.dirty || [])
 let cursor = saved.cursor || null
@@ -134,24 +136,7 @@ export async function syncNow() {
   running = (async () => {
     emit({ sync: { ...state.sync, status: 'syncing', error: null } })
     try {
-      // push
-      const ids = [...dirty]
-      for (let i = 0; i < ids.length; i += 200) {
-        const rows = ids
-          .slice(i, i + 200)
-          .map((id) => state.records[id])
-          .filter(Boolean)
-          .map((r) => ({ id: r.id, kind: r.kind, data: r.data, deleted: r.deleted, updated_at: r.updated_at }))
-        if (rows.length) {
-          const { error } = await sb.from('records').upsert(rows, { onConflict: 'user_id,id' })
-          if (error) throw error
-        }
-        for (const r of rows) {
-          // если за время отправки запись снова поменялась — оставляем грязной
-          if (state.records[r.id]?.updated_at === r.updated_at) dirty.delete(r.id)
-        }
-      }
-      // pull
+      // сначала забираем чужие изменения: иначе старая запись с этого телефона затёрла бы более новую в облаке
       for (;;) {
         let q = sb.from('records').select('id,kind,data,deleted,updated_at,server_at').order('server_at').limit(1000)
         if (cursor) q = q.gt('server_at', cursor)
@@ -170,9 +155,26 @@ export async function syncNow() {
         emit({ records: recs })
         if (data.length < 1000) break
       }
-      emit({ sync: { status: 'ok', at: Date.now(), error: null } })
+      // потом отправляем свои
+      const ids = [...dirty]
+      for (let i = 0; i < ids.length; i += 200) {
+        const rows = ids
+          .slice(i, i + 200)
+          .map((id) => state.records[id])
+          .filter(Boolean)
+          .map((r) => ({ id: r.id, kind: r.kind, data: r.data, deleted: r.deleted, updated_at: r.updated_at }))
+        if (rows.length) {
+          const { error } = await sb.from('records').upsert(rows, { onConflict: 'user_id,id' })
+          if (error) throw error
+        }
+        for (const r of rows) {
+          // если за время отправки запись снова поменялась — оставляем грязной
+          if (state.records[r.id]?.updated_at === r.updated_at) dirty.delete(r.id)
+        }
+      }
+      emit({ sync: { status: 'ok', at: Date.now(), error: null }, loaded: true })
     } catch (e) {
-      emit({ sync: { ...state.sync, status: 'error', error: e.message || String(e) } })
+      emit({ sync: { ...state.sync, status: 'error', error: e.message || String(e) }, loaded: true })
     } finally {
       persist()
       running = null
@@ -188,6 +190,7 @@ function setUser(user) {
     state.records = {}
     dirty = new Set()
     cursor = null
+    state.loaded = false
   }
   if (user && !owner) {
     // данные, накопленные без входа, отправим в облако

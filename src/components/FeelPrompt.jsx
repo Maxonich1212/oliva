@@ -8,7 +8,8 @@ export const FEELS = [
   [2, '😕', 'Вздутие'],
   [3, '😣', 'Сильно'],
 ]
-export const FEEL_TAGS = ['Газы', 'Тяжесть', 'Боль', 'Урчание', 'Изжога', 'Отрыжка', 'Сонливость', 'Голод']
+const BURN = 'Изжога'
+export const FEEL_TAGS = ['Газы', 'Тяжесть', 'Боль', 'Урчание', 'Отрыжка', 'Сонливость', 'Голод']
 const AFTER = { b: 'завтрака', l: 'обеда', s: 'полдника', d: 'ужина' }
 export const FEEL_COLOR = ['var(--olive)', 'var(--sage)', 'var(--honey)', 'var(--terra)']
 
@@ -21,9 +22,11 @@ export function FeelPrompt() {
   const [tags, setTags] = useState([])
   const [done, setDone] = useState(false)
   const idle = useRef(null)
+  const bye = useRef(null)
 
   useEffect(() => {
     const on = (e) => {
+      clearTimeout(bye.current)
       setAsk(e.detail)
       const prev = get(feelId(e.detail.k, e.detail.slot))
       setScore(prev?.score ?? null)
@@ -37,9 +40,9 @@ export function FeelPrompt() {
   // если не трогать — сама уберётся
   useEffect(() => {
     clearTimeout(idle.current)
-    if (ask && score == null) idle.current = setTimeout(() => setAsk(null), 15000)
+    if (ask && score == null && !tags.length) idle.current = setTimeout(() => setAsk(null), 15000)
     return () => clearTimeout(idle.current)
-  }, [ask, score])
+  }, [ask, score, tags])
 
   const save = (s, t) => {
     put(feelId(ask.k, ask.slot), 'feel', { score: s, tags: t, at: Date.now() })
@@ -51,7 +54,7 @@ export function FeelPrompt() {
   }
   const finish = () => {
     setDone(true)
-    setTimeout(() => setAsk(null), 1100)
+    bye.current = setTimeout(() => setAsk(null), 1100)
   }
 
   return (
@@ -67,7 +70,7 @@ export function FeelPrompt() {
             width: 'min(528px, calc(100% - 24px))', zIndex: 35,
           }}
         >
-          <div className="card" style={{ boxShadow: '0 12px 40px rgba(40,30,10,.18)', padding: 16 }}>
+          <div className="card glass-float" style={{ padding: 16 }}>
             <AnimatePresence mode="wait">
               {done ? (
                 <motion.div key="done" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="row" style={{ justifyContent: 'center', height: 74, gap: 10 }}>
@@ -97,6 +100,18 @@ export function FeelPrompt() {
                       </motion.button>
                     ))}
                   </div>
+                  <button
+                    className={'chip' + (tags.includes(BURN) ? ' on' : '')}
+                    style={{ height: 32, fontSize: 13, marginTop: 10 }}
+                    aria-pressed={tags.includes(BURN)}
+                    onClick={() => {
+                      const nt = tags.includes(BURN) ? tags.filter((x) => x !== BURN) : [...tags, BURN]
+                      setTags(nt)
+                      if (score != null) save(score, nt)
+                    }}
+                  >
+                    🔥 Была изжога
+                  </button>
                   <AnimatePresence>
                     {score > 0 && (
                       <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} style={{ overflow: 'hidden' }}>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Sun, CalendarDays, ShoppingBasket, Refrigerator, TrendingUp } from 'lucide-react'
-import { useStore } from './lib/store'
+import { useStore, byKind } from './lib/store'
 import { todayKey, settings, saveSettings, shoppingNeed, addDays, diffDays } from './lib/plan'
 import Today from './screens/Today'
 import Plan from './screens/Plan'
@@ -14,7 +14,8 @@ import { SettingsSheet } from './screens/Settings'
 import { Toast } from './components/ui'
 import { FeelPrompt } from './components/FeelPrompt'
 import { PrepSheet } from './components/PrepSheet'
-import { scheduleQueueSync, syncQueue } from './lib/push'
+import { Logo } from './components/Logo'
+import { scheduleQueueSync, syncQueue, refreshSub } from './lib/push'
 
 const TABS = [
   ['today', 'Сегодня', Sun],
@@ -32,10 +33,22 @@ const readTheme = () => {
   }
 }
 
+// Пока открывается хранилище или на новом телефоне грузятся данные из облака
+function Splash() {
+  return (
+    <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center' }}>
+      <motion.div animate={{ scale: [1, 1.06, 1], opacity: [0.75, 1, 0.75] }} transition={{ repeat: Infinity, duration: 1.8, ease: 'easeInOut' }}>
+        <Logo size={84} />
+      </motion.div>
+    </div>
+  )
+}
+
 export default function App() {
   const ready = useStore((s) => s.ready)
   const user = useStore((s) => s.user)
   const offline = useStore((s) => s.offline)
+  const loaded = useStore((s) => s.loaded)
   const records = useStore((s) => s.records)
   const [prepOpen, setPrepOpen] = useState(false)
   const [tab, setTab] = useState('today')
@@ -53,7 +66,9 @@ export default function App() {
     } catch {
       /* по умолчанию 3 дня */
     }
-    return shoppingNeed(from, addDays(from, span), st).items.filter((i) => i.buy > 0.01).length
+    // то же число, что «Докупить» на вкладке: продукты, закончившиеся специи и свои пункты
+    const n = shoppingNeed(from, addDays(from, span), st)
+    return n.items.filter((i) => i.buy > 0.01).length + n.staples.filter((s) => s.have === false).length + byKind('extra').filter((x) => !x.data.done).length
   }, [records, ready, tab])
 
   useEffect(() => {
@@ -70,14 +85,21 @@ export default function App() {
   // в полночь «сегодня» сдвигается
   useEffect(() => {
     let last = todayKey()
-    const t = setInterval(() => {
+    const check = () => {
       const now = todayKey()
       if (now !== last) {
-        setDay((d) => (d === last ? now : d))
+        const prev = last
         last = now
+        setDay((d) => (d === prev ? now : d))
       }
-    }, 60_000)
-    return () => clearInterval(t)
+    }
+    const t = setInterval(check, 60_000)
+    // телефон усыпляет таймеры: вернулись в приложение утром — сразу показываем новый день
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', check)
+    }
   }, [])
 
   useEffect(() => {
@@ -88,6 +110,9 @@ export default function App() {
   useEffect(() => {
     if (user) scheduleQueueSync()
   }, [records, user])
+  useEffect(() => {
+    if (user && loaded) refreshSub()
+  }, [user, loaded])
   useEffect(() => {
     const t = setInterval(() => syncQueue(true), 30 * 60_000)
     return () => clearInterval(t)
@@ -118,7 +143,7 @@ export default function App() {
     return () => navigator.serviceWorker?.removeEventListener('message', onMsg)
   }, [ready])
 
-  if (!ready) return <div style={{ minHeight: '100dvh' }} />
+  if (!ready || (user && !loaded && !settings().onboarded)) return <Splash />
   if (!user && !offline) return <Auth />
   if (!settings().onboarded) return <Welcome onDone={(goPantry) => { saveSettings({ onboarded: true }); if (goPantry) setTab('pantry') }} />
 

@@ -1,6 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MotionConfig } from 'framer-motion'
 import './index.css'
+import { Aurora } from './components/Motion'
 import App from './App'
 import { UpdateBanner } from './components/UpdateBanner'
 import { initAuth, DEMO } from './lib/store'
@@ -20,9 +22,12 @@ window.addEventListener('beforeinstallprompt', (e) => {
 })
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
-    <UpdateBanner />
-    <DemoBanner />
+    <MotionConfig reducedMotion="user">
+      <Aurora />
+      <App />
+      <UpdateBanner />
+      <DemoBanner />
+    </MotionConfig>
   </StrictMode>,
 )
 

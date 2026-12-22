@@ -10,6 +10,7 @@ import { useStore, get, put, remove, byKind, toast } from '../lib/store'
 import { settings, shoppingNeed, todayKey, addDays, fmtQty, suggestBuy, packHint, addStock, setStock, fmtDay, diffDays } from '../lib/plan'
 import { ING, DEPTS } from '../data/ingredients'
 import { Sheet, Stepper, CheckDot } from '../components/ui'
+import { plural } from '../lib/text'
 
 const PERIODS = [
   [0, 'Сегодня'],
@@ -61,7 +62,8 @@ export default function Shop() {
 
   const markBought = (id, qty) => {
     addStock(id, qty)
-    put(logId, 'bought', { ...log, [id]: (log[id] || 0) + qty })
+    const l = get(logId) || {}
+    put(logId, 'bought', { ...l, [id]: (l[id] || 0) + qty })
     toast(`${ING[id].name}: +${fmtQty(id, qty)}`, { label: 'Отменить', fn: () => undo(id, qty) })
   }
   const undo = (id, qty) => {
@@ -82,7 +84,7 @@ export default function Shop() {
   }
 
   return (
-    <div>
+    <div className="enter">
       <div className="row between" style={{ marginTop: 10 }}>
         <div className="eyebrow">{fmtDay(from)}{span ? ` – ${fmtDay(to)}` : ''}</div>
         <div className="row" style={{ gap: 8 }}>
@@ -306,12 +308,4 @@ function BuyBody({ item, onBuy, onNo }) {
       <StoreInfo id={item.id} />
     </div>
   )
-}
-
-export function plural(n, one, few, many) {
-  const m10 = n % 10
-  const m100 = n % 100
-  if (m10 === 1 && m100 !== 11) return one
-  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few
-  return many
 }

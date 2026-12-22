@@ -3,6 +3,7 @@ import { Sheet, CheckDot } from './ui'
 import { useStore, get, put } from '../lib/store'
 import { prepMonday, prepTasks } from '../lib/prep'
 import { fmtDay, addDays } from '../lib/plan'
+import { tasksN } from '../lib/text'
 
 export function usePrep() {
   useStore((s) => s.records)
@@ -22,7 +23,7 @@ export function PrepSheet({ open, onClose }) {
 }
 
 function Body() {
-  const { monday, tasks, done, minutes } = usePrep()
+  const { monday, tasks, done, left, minutes } = usePrep()
   const toggle = (id) => put('prep:' + monday, 'prep', { done: { ...done, [id]: !done[id] } })
   const total = tasks.reduce((a, t) => a + t.min, 0)
   return (
@@ -35,7 +36,7 @@ function Body() {
           <div className="card row between" style={{ padding: 14 }}>
             <div>
               <div className="h3">{minutes ? `Осталось ≈ ${minutes} мин` : 'Всё готово 🌿'}</div>
-              <div className="tiny muted">{tasks.length - Object.values(done).filter(Boolean).length} из {tasks.length} задач</div>
+              <div className="tiny muted">{left.length ? `осталось ${tasksN(left.length)} из ${tasks.length}` : `сделано всё: ${tasksN(tasks.length)}`}</div>
             </div>
             <div className="bar" style={{ width: 110 }}>
               <motion.i initial={false} animate={{ width: `${total ? ((total - minutes) / total) * 100 : 0}%` }} />

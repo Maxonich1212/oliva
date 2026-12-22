@@ -8,6 +8,7 @@ import { settings, saveSettings, todayKey, addDays, dayMeals, prepFor, isWeekend
 import { prepMonday, prepTasks } from './prep'
 import { testDose } from './tests'
 import { SLOT_NAME } from '../data/recipes'
+import { tasksN } from './text'
 import { ING } from '../data/ingredients'
 
 export const VAPID_PUBLIC = 'BHXyfMkEBxVF0RrLs_MoMYMpfiqG85nNk8cVNlj9isp-kMdmPJeif9IikA4WpJt9389lP1UoXoanle4bSY-KFSA'
@@ -78,6 +79,19 @@ export async function enablePush() {
   }
 }
 
+// Телефон иногда сам меняет или теряет подписку — при каждом запуске сверяем её с базой
+export async function refreshSub() {
+  try {
+    if (!settings().pushOn || pushSupport() !== 'granted') return
+    const reg = await withTimeout(navigator.serviceWorker.ready, 10000, 'сервис-воркер')
+    const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID_PUBLIC) }))
+    const j = sub.toJSON()
+    await sb.from('push_subs').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 200) }, { onConflict: 'endpoint' })
+  } catch (e) {
+    console.warn('push refresh', e.message || e)
+  }
+}
+
 export async function disablePush() {
   try {
     const reg = await navigator.serviceWorker.ready
@@ -115,7 +129,9 @@ export function buildQueue() {
   const add = (id, when, title, body, url = './', tag) => {
     if (when.getTime() > now + 20_000) out.push({ id, at: when.toISOString(), title, body, url, tag: tag || id.split(':')[0] })
   }
-  for (let i = 0; i < 7; i++) {
+  // не заходила 4 дня — один раз мягко позвать (при каждом открытии приложения дата отодвигается)
+  add('nudge', at(addDays(today, 4), '12:00'), '🌿 Как дела с меню?', 'Загляни на минуту: отметим дни и обновим список покупок', './')
+  for (let i = 0; i < 10; i++) {
     const k = addDays(today, i)
     const ms = dayMeals(k, st)
     if (!ms) continue
@@ -126,7 +142,7 @@ export function buildQueue() {
       if (pr.meals && !m.status) {
         add(`meal:${k}:${m.slot}`, at(k, m.time), `${it.emoji} ${SLOT_NAME[m.slot]} · ${m.time}`, m.leftover ? `${it.name} — из вчерашнего ужина` : `${it.name}${m.slot === 'd' && m.portions === 2 ? ' · готовь 2 порции' : ''}${m.test ? ` · проба: ${m.test.text}` : ''}`, `./?day=${k}`)
       }
-      if (pr.feel && st.feelMode !== 'off' && m.status === 'eaten' && m.rec.at && !get(`feel:${k}:${m.slot}`) && (st.feelMode !== 'dinner' || m.slot === 'd')) {
+      if (pr.feel && st.feelMode !== 'off' && m.status === 'eaten' && !m.rec.bulk && m.rec.at && !get(`feel:${k}:${m.slot}`) && (st.feelMode !== 'dinner' || m.slot === 'd')) {
         const after = { b: 'завтрака', l: 'обеда', s: 'полдника', d: 'ужина' }[m.slot]
         add(`feel:${k}:${m.slot}`, new Date(m.rec.at + 60 * 60_000), `Как живот после ${after}?`, 'Одно касание — и записано', `./?feel=${k}:${m.slot}`)
       }
@@ -170,7 +186,7 @@ export function buildQueue() {
       const mon = prepMonday(k)
       const done = get('prep:' + mon)?.done || {}
       const left = prepTasks(mon, st).filter((t) => !done[t.id])
-      if (left.length) add(`batch:${k}`, at(k, '11:00'), '🧺 День заготовок', `${left.length} задач · ≈ ${left.reduce((a, t) => a + t.min, 0)} мин — неделя с ${fmtDay(mon)} станет проще`, './?prep=1')
+      if (left.length) add(`batch:${k}`, at(k, '11:00'), '🧺 День заготовок', `${tasksN(left.length)} · ≈ ${left.reduce((a, t) => a + t.min, 0)} мин — неделя с ${fmtDay(mon)} станет проще`, './?prep=1')
     }
   }
   return out
@@ -190,7 +206,8 @@ export async function syncQueue(force) {
   const sig = JSON.stringify(rows)
   if (!force && sig === last) return
   try {
-    const del = await sb.from('push_queue').delete().is('sent_at', null)
+    // только будущие: созревшее напоминание и тест вот-вот заберёт сервер, их трогать нельзя
+    const del = await sb.from('push_queue').delete().is('sent_at', null).gt('at', new Date().toISOString())
     if (del.error) throw del.error
     if (rows.length) {
       const ins = await sb.from('push_queue').upsert(rows, { onConflict: 'user_id,id' })

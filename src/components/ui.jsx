@@ -174,7 +174,7 @@ export function Segmented({ value, options, onChange }) {
           style={{ flex: 1, height: 34, borderRadius: 999, fontWeight: 700, fontSize: 13.5, position: 'relative', color: value === v ? 'var(--ink)' : 'var(--muted)' }}
         >
           {value === v && (
-            <motion.span layoutId={'seg' + options.map((o) => o[0]).join()} style={{ position: 'absolute', inset: 0, background: 'var(--card)', borderRadius: 999, boxShadow: 'var(--shadow)' }} />
+            <motion.span layoutId={'seg' + options.map((o) => o[0]).join()} style={{ position: 'absolute', inset: 0, background: 'var(--float)', borderRadius: 999, boxShadow: 'inset 0 1px 0 var(--edge), 0 2px 10px rgba(60,45,20,.14)' }} />
           )}
           <span style={{ position: 'relative' }}>{l}</span>
         </button>

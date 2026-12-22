@@ -3,9 +3,11 @@ import { motion } from 'framer-motion'
 import { AnimatePresence } from 'framer-motion'
 import { Scale, FlaskConical, Plus, TrendingDown, TrendingUp, FileText } from 'lucide-react'
 import { Report } from '../components/Report'
+import { Count } from '../components/Motion'
 import { useStore, byKind, put, remove } from '../lib/store'
 import { settings, todayKey, addDays, dayMeals, fmtDay, diffDays, phase, parseKey } from '../lib/plan'
 import { testsSummary } from '../lib/tests'
+import { plural } from '../lib/text'
 import { REC } from '../data/recipes'
 import { Sheet, Stepper } from '../components/ui'
 import { FEELS, FEEL_COLOR } from '../components/FeelPrompt'
@@ -79,7 +81,7 @@ export default function Progress() {
   const retest = diffDays(today, st.startDate) >= 42 && !labs.some((l) => l.k > st.startDate)
 
   return (
-    <div>
+    <div className="enter">
       <div className="eyebrow" style={{ marginTop: 10 }}>Прогресс</div>
       <h1 className="h1" style={{ marginTop: 6 }}>Метрики</h1>
 
@@ -94,7 +96,7 @@ export default function Progress() {
         </div>
         <div className="row" style={{ alignItems: 'flex-end', gap: 14, marginTop: 12 }}>
           <div style={{ fontFamily: 'var(--serif)', fontSize: 40, fontWeight: 600, lineHeight: 1 }} className="num">
-            {cur ? cur.toFixed(1).replace('.', ',') : '—'}
+            {cur ? <Count value={cur} digits={1} /> : '—'}
             <span className="small muted" style={{ fontFamily: 'var(--sans)' }}> кг</span>
           </div>
           {body.length > 0 && (
@@ -157,7 +159,7 @@ export default function Progress() {
               {sus.map((x) => (
                 <div key={x.id} className="row between">
                   <span>{REC[x.id]?.emoji} {REC[x.id]?.name}</span>
-                  <span className="muted">{x.n} раз</span>
+                  <span className="muted">{x.n} {plural(x.n, 'раз', 'раза', 'раз')}</span>
                 </div>
               ))}
             </div>
@@ -237,7 +239,7 @@ function WeightChart({ body, goal }) {
       <line x1={P} x2={W - P} y1={y(goal)} y2={y(goal)} stroke="var(--sage)" strokeDasharray="4 4" />
       <text x={W - P} y={y(goal) - 4} textAnchor="end" fontSize="10" fill="var(--muted)">цель</text>
       <motion.path d={d} fill="none" stroke="var(--olive)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.8 }} />
-      {body.map((b) => <circle key={b.k} cx={x(b.k)} cy={y(b.kg)} r="3.5" fill="var(--card)" stroke="var(--olive)" strokeWidth="2" />)}
+      {body.map((b) => <circle key={b.k} cx={x(b.k)} cy={y(b.kg)} r="3.5" fill="var(--solid)" stroke="var(--olive)" strokeWidth="2" />)}
     </svg>
   )
 }

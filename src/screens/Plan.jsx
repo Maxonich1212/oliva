@@ -12,6 +12,7 @@ import { RECIPES, SLOTS } from '../data/recipes'
 import { ING } from '../data/ingredients'
 import { Sheet, Macro, Segmented } from '../components/ui'
 import { Principles } from './Guide'
+import { tasksN } from '../lib/text'
 import { DaySheet } from './Today'
 
 export default function Plan() {
@@ -34,7 +35,7 @@ export default function Plan() {
   const sum = testsSummary()
 
   return (
-    <div>
+    <div className="enter">
       <div className="eyebrow" style={{ marginTop: 10 }}>{stage === 1 ? 'Этап 1 · Low FODMAP' : 'Этап 2 · возвращаем продукты'}</div>
       <h1 className="h1" style={{ marginTop: 6 }}>Меню</h1>
 
@@ -59,7 +60,7 @@ export default function Plan() {
         <span style={{ fontSize: 20 }}>🧺</span>
         <div className="grow">
           <div className="h3">Заготовки на неделю</div>
-          <div className="tiny muted">{prep.left.length ? `${prep.left.length} задач · ≈ ${prep.minutes} мин в выходные` : 'всё заготовлено'}</div>
+          <div className="tiny muted">{prep.left.length ? `${tasksN(prep.left.length)} · ≈ ${prep.minutes} мин в выходные` : 'всё заготовлено'}</div>
         </div>
         <ChevronRight size={18} className="muted" />
       </motion.button>
@@ -97,7 +98,7 @@ export default function Plan() {
         </div>
       )}
 
-      <div className="stack" style={{ marginTop: 12, gap: 10 }}>
+      <div key={`${stage}-${week}`} className="stack enter" style={{ marginTop: 12, gap: 10 }}>
         {Array.from({ length: 7 }, (_, i) => {
           const k = addDays(start, week * 7 + i)
           const ms = dayMeals(k, st)

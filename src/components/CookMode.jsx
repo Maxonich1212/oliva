@@ -49,10 +49,13 @@ export function CookMode({ m, onClose, onDone }) {
 
   useEffect(() => {
     let lock = null
-    navigator.wakeLock?.request('screen').then((l) => (lock = l)).catch(() => {})
+    const keep = () => document.visibilityState === 'visible' && navigator.wakeLock?.request('screen').then((l) => (lock = l)).catch(() => {})
+    keep()
+    document.addEventListener('visibilitychange', keep)
     const t = setInterval(() => tick((x) => x + 1), 1000)
     return () => {
       clearInterval(t)
+      document.removeEventListener('visibilitychange', keep)
       lock?.release?.()
     }
   }, [])
@@ -86,6 +89,7 @@ export function CookMode({ m, onClose, onDone }) {
 
   return (
     <motion.div
+      className="fullscreen"
       initial={{ opacity: 0, y: 30 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 30 }}

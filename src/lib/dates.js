@@ -20,6 +20,8 @@ export const fmtDay = (k) => {
   return `${d.getDate()} ${MON[d.getMonth()]}`
 }
 export const weekday = (k) => WD[parseKey(k).getDay()]
+// «на среду», «на пятницу»
+export const weekdayAcc = (k) => weekday(k).replace(/а$/, 'у')
 export const weekdayShort = (k) => WD_SHORT[parseKey(k).getDay()]
 export const isWeekend = (k) => [0, 6].includes(parseKey(k).getDay())
 export const mondayOf = (k) => {
