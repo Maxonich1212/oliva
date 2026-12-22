@@ -93,6 +93,15 @@ function View({ m, setMode, onClose, onCook }) {
         <Macro nut={m.nut} big />
       </div>
 
+      {m.test && (
+        <div className="card flat row" style={{ gap: 12, alignItems: 'flex-start' }}>
+          <span style={{ fontSize: 24 }}>{m.test.test.emoji}</span>
+          <div className="small">
+            <b>Проба: {m.test.text}</b> ({fmtQty(m.test.test.ing, m.test.q)}). {m.test.test.how} Уже учтено в КБЖУ и покупках.
+          </div>
+        </div>
+      )}
+
       {m.leftover && (
         <div className="card flat row" style={{ gap: 12 }}>
           <span style={{ fontSize: 22 }}>🍱</span>

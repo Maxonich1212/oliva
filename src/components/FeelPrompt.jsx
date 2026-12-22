@@ -77,7 +77,7 @@ export function FeelPrompt() {
               ) : (
                 <motion.div key="ask" exit={{ opacity: 0 }}>
                   <div className="row between" style={{ marginBottom: 12 }}>
-                    <div className="h3">Как живот после {AFTER[ask.slot]}?</div>
+                    <div className="h3">{ask.day ? 'Как живот за этот день?' : `Как живот после ${AFTER[ask.slot]}?`}</div>
                     <button className="small muted" onClick={() => setAsk(null)} style={{ fontWeight: 700 }}>Позже</button>
                   </div>
                   <div className="row" style={{ gap: 8 }}>

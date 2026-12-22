@@ -1,13 +1,9 @@
 // Демо-данные: как будто человек уже неделю идёт по плану.
 // Все цифры — примеры, не чьи-то настоящие данные.
 import { putMany, get } from './store'
-import { todayKey, addDays, parseKey, keyOf, dayMeals, diffDays, DEFAULTS } from './plan'
-
-const mondayOf = (k) => {
-  const d = parseKey(k)
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
-  return keyOf(d)
-}
+import { todayKey, addDays, parseKey, mondayOf, dayMeals, diffDays, DEFAULTS, withStage } from './plan'
+import { testMonday, DOSE_DAYS } from './tests'
+import { TESTS } from '../data/stage2'
 
 // детерминированный «случай», чтобы демо выглядело одинаково
 let seed = 7
@@ -23,12 +19,13 @@ export function seedDemo() {
 
   put('settings', 'settings', { onboarded: true, startDate: start, height: 165, startWeight: 72, goalWeight: 62, feelMode: 'every', pushOn: false })
 
+  const st = withStage({ ...defaults(), startDate: start })
   const days = diffDays(today, start)
   // прошедшие дни: почти всё съедено, вздутие постепенно уходит
   for (let i = 0; i <= days; i++) {
     const k = addDays(start, i)
     // настройки ещё не записаны, поэтому план считаем от даты старта явно
-    const ms = dayMeals(k, { ...defaults(), startDate: start })
+    const ms = dayMeals(k, st)
     if (!ms) continue
     const isToday = k === today
     ms.forEach((m, j) => {
@@ -41,6 +38,16 @@ export function seedDemo() {
       if (rnd() < 0.8) put(`feel:${k}:${m.slot}`, 'feel', { score, tags: score >= 2 ? ['Газы'] : score === 1 ? ['Тяжесть'] : [], at: Date.now() })
     })
     put('water:' + k, 'water', { n: isToday ? 3 : 5 + Math.round(rnd() * 3) })
+  }
+
+  // пробы второго этапа, которые уже прошли: для примера чеснок на полной порции не подошёл
+  for (const t of TESTS) {
+    const mon = testMonday(t.id, st)
+    const r = {}
+    DOSE_DAYS.forEach((d, i) => {
+      if (addDays(mon, d) < today) r[i + 1] = t.id === 'garlic' && i === 2 ? 2 : 0
+    })
+    if (Object.keys(r).length) put('test:' + t.id, 'test', { r })
   }
 
   // вес по понедельникам: около −0,6 кг в неделю

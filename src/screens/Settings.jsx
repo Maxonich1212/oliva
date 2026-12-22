@@ -4,7 +4,7 @@ import { useUpdate, checkUpdate, applyUpdate } from '../lib/update'
 import { PUSH_TYPES, pushPrefs, pushSupport, enablePush, disablePush, testPush } from '../lib/push'
 import { CalendarPlus, LogOut, RefreshCw, Cloud } from 'lucide-react'
 import { useStore, signOut, syncNow, leaveOffline, DEMO, exitDemo } from '../lib/store'
-import { settings, saveSettings, todayKey, diffDays, fmtDay } from '../lib/plan'
+import { settings, saveSettings, todayKey, diffDays, fmtDay, mondayOf } from '../lib/plan'
 import { downloadIcs } from '../lib/ics'
 import { Sheet, Stepper, Segmented } from '../components/ui'
 import { SLOTS } from '../data/recipes'
@@ -79,9 +79,11 @@ function Body({ theme, setTheme }) {
           <label>Дата старта (первый день — понедельник)</label>
           <input className="input" type="date" value={st.startDate} onChange={(e) => e.target.value && saveSettings({ startDate: e.target.value })} />
         </div>
-        <Row label="После 28 дней повторять меню">
-          <Segmented value={st.repeat ? 'y' : 'n'} onChange={(v) => saveSettings({ repeat: v === 'y' })} options={[['y', 'Да'], ['n', 'Нет']]} />
-        </Row>
+        <div className="field">
+          <label>Дата второго этапа (тоже понедельник)</label>
+          <input className="input" type="date" value={st.stage2} onChange={(e) => e.target.value && saveSettings({ stage2Start: mondayOf(e.target.value) })} />
+          <div className="tiny muted">До неё меню первого этапа повторяется.</div>
+        </div>
       </Group>
 
       <Group title="Оформление">

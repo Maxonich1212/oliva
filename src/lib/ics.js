@@ -38,7 +38,7 @@ export function buildIcs({ from, days = PLAN_DAYS, meals = true, prep = true, we
       for (const m of ms) {
         const it = m.recipe || m.ready
         const what = m.leftover ? `${it.name} (из вчерашнего ужина)` : it.name
-        ev(k, m.time, 30, `${it.emoji} ${SLOT_NAME[m.slot]}: ${what}`, m.slot === 'd' && m.portions === 2 ? 'Готовь 2 порции — вторая на обед завтра' : '', 0)
+        ev(k, m.time, 30, `${it.emoji} ${SLOT_NAME[m.slot]}: ${what}`, [m.slot === 'd' && m.portions === 2 ? 'Готовь 2 порции — вторая на обед завтра' : '', m.test ? `Проба: ${m.test.text}` : ''].filter(Boolean).join('. '), 0)
       }
     }
     if (prep) {

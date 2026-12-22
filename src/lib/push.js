@@ -6,6 +6,7 @@ import { sb } from './supabase'
 import { getState, get, put } from './store'
 import { settings, saveSettings, todayKey, addDays, dayMeals, prepFor, isWeekend, parseKey, shoppingNeed, fmtDay } from './plan'
 import { prepMonday, prepTasks } from './prep'
+import { testDose } from './tests'
 import { SLOT_NAME } from '../data/recipes'
 import { ING } from '../data/ingredients'
 
@@ -14,6 +15,7 @@ export const VAPID_PUBLIC = 'BHXyfMkEBxVF0RrLs_MoMYMpfiqG85nNk8cVNlj9isp-kMdmPJe
 export const PUSH_TYPES = [
   ['meals', 'Приёмы пищи', 'в своё время, если ещё не отмечено'],
   ['feel', '«Как живот?»', 'через час после еды'],
+  ['test', 'Пробы продуктов', 'второй этап: оценка на следующее утро'],
   ['prep', 'Подготовка с вечера', '21:00 — разморозить, замочить чиа'],
   ['togo', 'Обед с собой', 'утром в будни'],
   ['water', 'Вода', '11:00, 14:30, 17:30 — если пьёшь мало'],
@@ -122,12 +124,18 @@ export function buildQueue() {
     for (const m of ms) {
       const it = m.recipe || m.ready
       if (pr.meals && !m.status) {
-        add(`meal:${k}:${m.slot}`, at(k, m.time), `${it.emoji} ${SLOT_NAME[m.slot]} · ${m.time}`, m.leftover ? `${it.name} — из вчерашнего ужина` : `${it.name}${m.slot === 'd' && m.portions === 2 ? ' · готовь 2 порции' : ''}`, `./?day=${k}`)
+        add(`meal:${k}:${m.slot}`, at(k, m.time), `${it.emoji} ${SLOT_NAME[m.slot]} · ${m.time}`, m.leftover ? `${it.name} — из вчерашнего ужина` : `${it.name}${m.slot === 'd' && m.portions === 2 ? ' · готовь 2 порции' : ''}${m.test ? ` · проба: ${m.test.text}` : ''}`, `./?day=${k}`)
       }
       if (pr.feel && st.feelMode !== 'off' && m.status === 'eaten' && m.rec.at && !get(`feel:${k}:${m.slot}`) && (st.feelMode !== 'dinner' || m.slot === 'd')) {
         const after = { b: 'завтрака', l: 'обеда', s: 'полдника', d: 'ужина' }[m.slot]
         add(`feel:${k}:${m.slot}`, new Date(m.rec.at + 60 * 60_000), `Как живот после ${after}?`, 'Одно касание — и записано', `./?feel=${k}:${m.slot}`)
       }
+    }
+
+    // проба: наутро спросить, как прошла
+    if (pr.test) {
+      const y = testDose(addDays(k, -1), st)
+      if (y?.active && y.score == null) add(`test:${k}`, at(k, '09:30'), `${y.test.emoji} Как прошла проба?`, `Вчера: ${y.text}. Оцени, чтобы знать, пробовать ли больше`, `./?day=${addDays(k, -1)}`)
     }
 
     // вечерняя подготовка к завтра

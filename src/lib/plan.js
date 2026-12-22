@@ -3,36 +3,16 @@ import { ING } from '../data/ingredients'
 import { REC } from '../data/recipes'
 import { READY_BY } from '../data/ready'
 import { planForDay, PLAN_DAYS } from '../data/menu'
+import { WEEKS2, HOLIDAYS, STAGE2_DAYS, BRIDGE_DAYS } from '../data/stage2'
+import { addDays, diffDays, isWeekend, todayKey } from './dates'
+import { testDose } from './tests'
 
-// ───── даты (локальные, без часовых поясов) ─────
-export const pad = (n) => String(n).padStart(2, '0')
-export const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-export const parseKey = (k) => {
-  const [y, m, d] = k.split('-').map(Number)
-  return new Date(y, m - 1, d)
-}
-export const addDays = (k, n) => {
-  const d = parseKey(k)
-  d.setDate(d.getDate() + n)
-  return keyOf(d)
-}
-export const diffDays = (a, b) => Math.round((parseKey(a) - parseKey(b)) / 864e5)
-export const todayKey = () => keyOf(new Date())
-const WD = ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота']
-const WD_SHORT = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб']
-const MON = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
-export const fmtDay = (k) => {
-  const d = parseKey(k)
-  return `${d.getDate()} ${MON[d.getMonth()]}`
-}
-export const weekday = (k) => WD[parseKey(k).getDay()]
-export const weekdayShort = (k) => WD_SHORT[parseKey(k).getDay()]
-export const isWeekend = (k) => [0, 6].includes(parseKey(k).getDay())
+export * from './dates'
 
 // ───── настройки ─────
 export const DEFAULTS = {
   startDate: '2026-11-23',
-  repeat: true,
+  stage2Start: null, // null — считаем сами: через 5 недель после старта
   times: {
     wd: { b: '07:00', l: '12:30', s: '16:00', d: '19:30' },
     we: { b: '10:00', l: '14:00', s: '17:00', d: '20:00' },
@@ -43,20 +23,54 @@ export const DEFAULTS = {
   goalWeight: null,
   onboarded: false,
 }
-export const settings = () => ({ ...DEFAULTS, ...(get('settings') || {}) })
+export const settings = () => withStage({ ...DEFAULTS, ...(get('settings') || {}) })
+// stage2 — действующая дата старта второго этапа (всегда задана)
+export const withStage = (st) => ({ ...st, stage2: st.stage2Start || addDays(st.startDate, BRIDGE_DAYS) })
 export const useSettings = () => useStore((s) => s.records.settings)
 export function saveSettings(part) {
   put('settings', 'settings', { ...(get('settings') || {}), ...part })
 }
 
-// Номер дня плана (0..27) или null, если дата вне плана
-export function dayIndex(k, st = settings()) {
+// ───── этапы ─────
+// Этап 1 — 28 дней Low FODMAP (потом меню повторяется до старта второго этапа).
+// Этап 2 — 70 дней: мягкий старт и пробы продуктов. После него меню второго этапа идёт дальше по кругу.
+export function phase(k, st = settings()) {
+  if (k < st.startDate) return null
+  if (k >= st.stage2) {
+    const n = diffDays(k, st.stage2)
+    return { stage: 2, n, len: STAGE2_DAYS, start: st.stage2, after: n >= STAGE2_DAYS }
+  }
   const n = diffDays(k, st.startDate)
-  if (n < 0) return null
-  if (n >= PLAN_DAYS && !st.repeat) return null
-  return n
+  return { stage: 1, n, len: PLAN_DAYS, start: st.startDate, after: n >= PLAN_DAYS }
 }
-export const cycleOf = (n) => Math.floor(n / PLAN_DAYS) + 1
+export function phaseLabel(k, st = settings()) {
+  const p = phase(k, st)
+  if (!p) return ''
+  if (p.stage === 1 && p.after) return `До второго этапа ${diffDays(st.stage2, k)} дн.`
+  if (p.after) return 'Обычное питание'
+  return `Этап ${p.stage} · день ${p.n + 1} из ${p.len} · неделя ${Math.floor(p.n / 7) + 1}`
+}
+
+// Меню на дату: { b, l, s, d, lFrom, note }
+export function planAt(k, st = settings()) {
+  const p = phase(k, st)
+  if (!p) return null
+  let r
+  if (p.stage === 1) r = planForDay(p.n % PLAN_DAYS)
+  else {
+    const w = WEEKS2[Math.floor(p.n / 7) % WEEKS2.length]
+    const i = p.n % 7
+    const h = HOLIDAYS[k] || {}
+    r = { b: h.b || w.b[i], s: h.s || w.s[i], d: h.d || w.d[i], note: h.note, lFrom: null }
+    if (h.l) r.l = h.l
+    else if (i === 6) r.l = w.sunLunch
+    else {
+      r.l = planAt(addDays(k, -1), st)?.d || w.sunLunch
+      r.lFrom = 'prev'
+    }
+  }
+  return mapPlan(r, st)
+}
 
 // ───── продукты/количества ─────
 export const grams = (id, q) => (ING[id]?.unit === 'pc' ? q * ING[id].pw : q)
@@ -106,17 +120,13 @@ function mapPlan(p, st) {
 
 // Действующий рецепт ужина дня k (с учётом замены)
 function dinnerEff(k, st) {
-  const n = dayIndex(k, st)
-  if (n == null) return null
-  const r = mealRec(k, 'd')
-  return r.recipe || mapPlan(planForDay(n % PLAN_DAYS), st).d
+  return mealRec(k, 'd').recipe || planAt(k, st)?.d || null
 }
 
 // Полное описание приёма пищи
 export function meal(k, slot, st = settings()) {
-  const n = dayIndex(k, st)
-  if (n == null) return null
-  const plan = mapPlan(planForDay(n % PLAN_DAYS), st)
+  const plan = planAt(k, st)
+  if (!plan) return null
   const rec = mealRec(k, slot)
   const times = isWeekend(k) ? st.times.we : st.times.wd
   let recipeId = rec.recipe || plan[slot]
@@ -124,7 +134,7 @@ export function meal(k, slot, st = settings()) {
   let leftoverFrom = null
 
   // обед — остаток вчерашнего ужина
-  if (slot === 'l' && plan.lFrom === 'prev' && !rec.recipe && n > 0) {
+  if (slot === 'l' && plan.lFrom === 'prev' && !rec.recipe) {
     const yk = addDays(k, -1)
     const yd = dinnerEff(yk, st)
     const yrec = mealRec(yk, 'd')
@@ -147,26 +157,34 @@ export function meal(k, slot, st = settings()) {
   }
   const nut = ready ? { k: ready.k, p: ready.p, f: ready.f, c: ready.c } : nutrition(amounts)
 
+  // проба продукта (второй этап): отдельная порция к этому приёму пищи, только для себя, не на два дня
+  const dose = testDose(k, st)
+  const test = dose?.active && dose.test.slot === slot ? dose : null
+  const extra = test ? { [test.test.ing]: test.q } : {}
+  if (test) {
+    const e = nutrition(extra)
+    for (const x of 'kpfc') nut[x] += e[x]
+  }
+
   // ужин, у которого завтра будет обед-остаток → готовим ×2
   let portions = 1
   if (slot === 'd' && recipe?.batch) {
     const tk = addDays(k, 1)
-    const tn = dayIndex(tk, st)
-    if (tn != null && planForDay(tn % PLAN_DAYS).lFrom === 'prev') {
+    if (planAt(tk, st)?.lFrom === 'prev') {
       const trec = mealRec(tk, 'l')
       if (!trec.recipe && trec.status !== 'skipped') portions = 2
     }
   }
 
   return {
-    k, slot, n, time: times[slot], recipeId, recipe, ready, amounts, nut, portions,
+    k, slot, test, extra, time: times[slot], recipeId, recipe, ready, amounts, nut, portions,
     leftover, leftoverFrom, swapped: !!rec.recipe, planned: plan[slot],
     status: rec.status || null, custom: !!rec.amounts && !rec.subs, subs: rec.subs || (leftover ? mealRec(leftoverFrom, 'd').subs : null) || null, rec,
   }
 }
 
 export function dayMeals(k, st = settings()) {
-  if (dayIndex(k, st) == null) return null
+  if (!phase(k, st)) return null
   return ['b', 'l', 's', 'd'].map((s) => meal(k, s, st))
 }
 export function dayTotals(meals, onlyEaten) {
@@ -181,13 +199,13 @@ export function dayTotals(meals, onlyEaten) {
 
 // Сколько продуктов уйдёт на этот приём пищи (для списания со склада)
 function usageOf(m) {
-  if (!m.recipe) return {}
+  const u = { ...m.extra }
+  if (!m.recipe) return u
   if (m.leftover) {
     const y = mealRec(m.leftoverFrom, 'd')
-    if (y.status === 'eaten' && (y.cookedFor || []).includes(m.k)) return {}
+    if (y.status === 'eaten' && (y.cookedFor || []).includes(m.k)) return u
   }
   const mult = m.slot === 'd' ? m.portions : 1
-  const u = {}
   for (const [id, q] of Object.entries(m.amounts)) {
     if (!q || ING[id]?.staple) continue
     u[id] = q * mult
@@ -230,6 +248,14 @@ export function setStatus(m, status) {
     data: { ...prev, status: status || null, used: used || undefined, cookedFor: cookedFor || undefined, at: Date.now() },
   })
   putMany(writes)
+}
+
+// «Весь день по плану»: отметить всё, что ещё не отмечено
+export function markDay(k) {
+  for (const slot of ['b', 'l', 's', 'd']) {
+    const m = meal(k, slot) // заново после каждой записи: обед зависит от ужина, запасы меняются
+    if (m && !m.status) setStatus(m, 'eaten')
+  }
 }
 
 export function swapMeal(m, recipeId) {
@@ -280,6 +306,7 @@ export function shoppingNeed(from, to, st = settings()) {
     if (!ms) continue
     for (const m of ms) {
       if (m.status === 'eaten' || m.status === 'skipped') continue
+      for (const [id, q] of Object.entries(m.extra)) need[id] = (need[id] || 0) + q
       if (m.ready) {
         ready.push(m)
         continue
@@ -387,6 +414,8 @@ export const SUBS = {
   tomato: ['cucumber'],
   tomato_can: [],
   potato: ['rice'],
+  cabbage: ['carrot'],
+  gf_pasta: ['rice_noodles'],
 }
 
 // Блюда на ближайшие дни, где нужен продукт (остатки ужина не считаем — они следуют за ужином)

@@ -2,7 +2,8 @@ import { motion } from 'framer-motion'
 import { X, Printer } from 'lucide-react'
 import { byKind } from '../lib/store'
 import { settings, addDays, dayMeals, fmtDay, todayKey, diffDays, parseKey } from '../lib/plan'
-import { PLAN_DAYS } from '../data/menu'
+import { verdict } from '../lib/tests'
+import { TESTS } from '../data/stage2'
 import { REC, SLOT_NAME } from '../data/recipes'
 import { FEELS } from './FeelPrompt'
 
@@ -15,7 +16,8 @@ const yr = (k) => `${fmtDay(k)} ${parseKey(k).getFullYear()}`
 export function Report({ onClose }) {
   const st = settings()
   const today = todayKey()
-  const last = diffDays(today, st.startDate) >= 0 ? addDays(st.startDate, Math.min(PLAN_DAYS, diffDays(today, st.startDate) + 1) - 1) : st.startDate
+  const last = diffDays(today, st.startDate) >= 0 ? today : st.startDate
+  const tested = TESTS.map((t) => ({ t, v: verdict(t.id) })).filter((x) => x.v.level !== 'wait')
   const nDays = diffDays(today, st.startDate) >= 0 ? Math.max(0, diffDays(last, st.startDate) + 1) : 0
 
   const body = byKind('body').map((r) => ({ k: r.id.slice(5), ...r.data })).filter((b) => b.kg).sort((a, b) => (a.k < b.k ? -1 : 1))
@@ -61,10 +63,10 @@ export function Report({ onClose }) {
       </div>
       <div className="report-page">
         <h1 className="h2">Дневник питания: Low FODMAP</h1>
-        <p className="small muted">{nDays ? `Период: ${yr(st.startDate)} — ${yr(last)} (${nDays} дн.)` : `План начнётся ${yr(st.startDate)}`} · 4 приёма пищи, ~1450 ккал/сут</p>
+        <p className="small muted">{nDays ? `Период: ${yr(st.startDate)} — ${yr(last)} (${nDays} дн.)` : `План начнётся ${yr(st.startDate)}`} · 4 приёма пищи, ~1400–1450 ккал/сут. Второй этап (возвращение продуктов) с {yr(st.stage2)}.</p>
 
         <h3 className="h3">Соблюдение плана</h3>
-        <p className="small">Приёмов пищи по плану: {planned}, отмечено съеденными: {eaten} ({planned ? Math.round((eaten / planned) * 100) : 0}%), пропущено: {skipped}.</p>
+        <p className="small">Приёмов пищи по плану: {planned}, отмечено съеденными: {eaten} ({planned ? Math.round((eaten / planned) * 100) : 0}%), пропущено: {skipped}. Остальные приёмы не отмечены.</p>
 
         <h3 className="h3">Вес</h3>
         {body.length ? (
@@ -96,6 +98,16 @@ export function Report({ onClose }) {
               <div key={f.k + f.slot}>{fmtDay(f.k)}, {SLOT_NAME[f.slot].toLowerCase()}: {FEELS[f.score][2].toLowerCase()}{f.tags?.length ? ` (${f.tags.join(', ').toLowerCase()})` : ''}</div>
             ))}
           </details>
+        )}
+
+        {tested.length > 0 && (
+          <>
+            <h3 className="h3">Пробы продуктов (реинтродукция)</h3>
+            <table className="rtable">
+              <thead><tr><th>Группа</th><th>Продукт</th><th>Результат</th></tr></thead>
+              <tbody>{tested.map(({ t, v }) => <tr key={t.id}><td>{t.name}</td><td>{t.food}</td><td>{v.label}</td></tr>)}</tbody>
+            </table>
+          </>
         )}
 
         <h3 className="h3">Анализы</h3>

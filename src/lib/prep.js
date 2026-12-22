@@ -51,7 +51,8 @@ export function prepTasks(monday, st = settings()) {
   // 2. Крупы на 3 дня
   const grains = {}
   for (const d of near(3)) for (const m of d.ms) {
-    if (!cooking(m)) continue
+    // крупа варится вместе с блюдом (плов, голубцы, суп) или заливается на ночь — отдельно не заготавливаем
+    if (!cooking(m) || m.recipe.rawGrain) continue
     const mult = m.slot === 'd' ? m.portions : 1
     for (const g of Object.keys(GRAINS)) {
       const q = m.amounts[g]
@@ -69,8 +70,8 @@ export function prepTasks(monday, st = settings()) {
 
   // 3. Яйца вкрутую на неделю
   let eggs = 0
-  for (const d of days) for (const m of d.ms) if (cooking(m) && ['egg_snack', 'buckwheat_egg'].includes(m.recipeId)) eggs += m.amounts.egg || 0
-  if (eggs) tasks.push({ id: 'eggs', emoji: '🥚', title: `Сварить ${Math.ceil(eggs)} ${Math.ceil(eggs) < 5 ? 'яйца' : 'яиц'} вкрутую`, detail: '9 минут после закипания, сразу в холодную воду. Хранятся в скорлупе до 5 дней.', min: 12 })
+  for (const d of days) for (const m of d.ms) if (cooking(m) && ['egg_snack', 'buckwheat_egg', 'kefir_buckwheat', 'olivier'].includes(m.recipeId)) eggs += m.amounts.egg || 0
+  if (eggs) tasks.push({ id: 'eggs', emoji: '🥚', title: `Сварить ${Math.ceil(eggs)} ${Math.ceil(eggs) === 1 ? 'яйцо' : Math.ceil(eggs) < 5 ? 'яйца' : 'яиц'} вкрутую`, detail: '9 минут после закипания, сразу в холодную воду. Хранятся в скорлупе до 5 дней.', min: 12 })
 
   // 4. Чесночное масло на 4 дня
   let oil = 0
@@ -83,6 +84,10 @@ export function prepTasks(monday, st = settings()) {
   if (cookies) tasks.push({ id: 'cookies', emoji: '🍪', title: `Испечь овсяное печенье: ${cookies} ${cookies === 1 ? 'порция' : 'порции'}`, detail: 'Умножь рецепт на количество порций. Хранить в закрытой банке до 4 дней.', min: 25 })
   const pc = cnt('panna_cotta', near(3))
   if (pc) tasks.push({ id: 'panna', emoji: '🍮', title: `Сделать панна-котту: ${pc} ${pc === 1 ? 'порция' : 'порции'}`, detail: 'Застывает 3–4 часа, в холодильнике хранится 3 дня.', min: 15 })
+
+  // Творожная запеканка: порция — завтрак, полпорции — полдник
+  const zap = cnt('casserole', near(4)) + cnt('casserole_snack', near(4)) / 2
+  if (zap) tasks.push({ id: 'casserole', emoji: '🍰', title: `Испечь творожную запеканку: ${String(zap).replace('.', ',')} порц.`, detail: 'Рецепт «Творожная запеканка с ягодами», продукты умножь на количество порций. В холодильнике хранится 3 дня.', min: 10 })
 
   // 6. Овощи для перекусов
   const sticks = cnt('cheese_carrot', near(4))

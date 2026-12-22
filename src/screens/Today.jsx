@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Settings, ChevronLeft, ChevronRight, Check, Moon, Briefcase, ShoppingBasket, CloudOff, Cloud, RefreshCw } from 'lucide-react'
+import { Settings, ChevronLeft, ChevronRight, Check, CheckCheck, Moon, Briefcase, ShoppingBasket, CloudOff, Cloud, RefreshCw } from 'lucide-react'
 import { useStore, get, put } from '../lib/store'
-import { settings, dayMeals, dayTotals, dayIndex, fmtDay, weekday, addDays, todayKey, parseKey, keyOf, weekdayShort, prepFor, setStatus, cycleOf, diffDays } from '../lib/plan'
-import { PLAN_DAYS } from '../data/menu'
+import { settings, dayMeals, dayTotals, phase, phaseLabel, planAt, markDay, fmtDay, weekday, addDays, todayKey, parseKey, mondayOf, weekdayShort, prepFor, setStatus, diffDays } from '../lib/plan'
+import { TestCard, TestsSheet } from '../components/Tests'
 import { SLOT_NAME } from '../data/recipes'
 import { MealSheet, markEaten } from '../components/MealSheet'
 import { Macro, Sheet } from '../components/ui'
@@ -11,12 +11,6 @@ import { feelId, FEELS } from '../components/FeelPrompt'
 import { PrepSheet, usePrep } from '../components/PrepSheet'
 
 const cap = (s) => s[0].toUpperCase() + s.slice(1)
-const mondayOf = (k) => {
-  const d = parseKey(k)
-  const wd = (d.getDay() + 6) % 7
-  d.setDate(d.getDate() - wd)
-  return keyOf(d)
-}
 
 export default function Today({ day, setDay, openSettings, goShop }) {
   useStore((s) => s.records)
@@ -24,10 +18,12 @@ export default function Today({ day, setDay, openSettings, goShop }) {
   const user = useStore((s) => s.user)
   const [sel, setSel] = useState(null)
   const [prepOpen, setPrepOpen] = useState(false)
+  const [testsOpen, setTestsOpen] = useState(false)
   const prepInfo = usePrep()
   const st = settings()
   const meals = dayMeals(day, st)
-  const n = dayIndex(day, st)
+  const ph = phase(day, st)
+  const note = planAt(day, st)?.note
   const today = todayKey()
   const plan = dayTotals(meals)
   const eaten = dayTotals(meals, true)
@@ -40,11 +36,7 @@ export default function Today({ day, setDay, openSettings, goShop }) {
     <div>
       <header className="row between" style={{ marginTop: 6 }}>
         <div className="eyebrow">
-          {n == null
-            ? diffDays(st.startDate, day) > 0
-              ? `До старта ${diffDays(st.startDate, day)} дн.`
-              : 'Вне плана'
-            : `День ${(n % PLAN_DAYS) + 1} из ${PLAN_DAYS} · неделя ${Math.floor((n % PLAN_DAYS) / 7) + 1}${cycleOf(n) > 1 ? ` · круг ${cycleOf(n)}` : ''}`}
+          {ph ? phaseLabel(day, st) : `До старта ${diffDays(st.startDate, day)} дн.`}
         </div>
         <div className="row" style={{ gap: 8 }}>
           <span title={sync.error || ''} className="muted" style={{ display: 'grid' }}>
@@ -66,6 +58,19 @@ export default function Today({ day, setDay, openSettings, goShop }) {
         <BeforeStart st={st} setDay={setDay} goShop={goShop} onPrep={prepInfo.left.length ? () => setPrepOpen(true) : null} />
       ) : (
         <>
+          {day === today && ph.stage === 1 && ph.after && (
+            <motion.button whileTap={{ scale: 0.98 }} className="card row" style={{ marginTop: 16, gap: 12, width: '100%', textAlign: 'left', background: 'var(--olive-soft)', boxShadow: 'none' }} onClick={() => setTestsOpen(true)}>
+              <span style={{ fontSize: 26 }}>🎉</span>
+              <div className="grow">
+                <div className="h3">Первый месяц пройден</div>
+                <div className="tiny" style={{ color: 'var(--ink2)' }}>Второй этап начнётся {fmtDay(st.stage2)}: новые быстрые блюда и возвращение продуктов. До этого повторяем меню</div>
+              </div>
+              <ChevronRight size={18} className="muted" />
+            </motion.button>
+          )}
+          {day === today && <Yesterday today={today} open={() => setDay(addDays(today, -1))} />}
+          {note && <div className="card flat small" style={{ marginTop: 14 }}>🎄 {note}</div>}
+
           <motion.div layout className="card" style={{ marginTop: 16 }}>
             <div className="row between" style={{ alignItems: 'flex-end' }}>
               <div>
@@ -101,7 +106,13 @@ export default function Today({ day, setDay, openSettings, goShop }) {
               <MealCard key={m.slot} m={m} onOpen={() => setSel({ k: m.k, slot: m.slot })} />
             ))}
           </div>
+          {day <= today && meals.filter((m) => !m.status).length > 1 && (
+            <button className="btn block" style={{ marginTop: 10 }} onClick={() => dayDone(day)}>
+              <CheckCheck size={18} /> Весь день по плану
+            </button>
+          )}
 
+          <TestCard day={day} onAll={() => setTestsOpen(true)} />
           <Water day={day} />
 
           {(prep.length > 0 || tDinner?.portions === 2 || tMeals?.[1]?.recipe?.togo) && day >= today && (
@@ -127,6 +138,30 @@ export default function Today({ day, setDay, openSettings, goShop }) {
       )}
       <MealSheet sel={sel} onClose={() => setSel(null)} />
       <PrepSheet open={prepOpen} onClose={() => setPrepOpen(false)} />
+      <TestsSheet open={testsOpen} onClose={() => setTestsOpen(false)} />
+    </div>
+  )
+}
+
+// Отметить весь день одной кнопкой и один раз спросить про самочувствие
+function dayDone(k) {
+  markDay(k)
+  if (settings().feelMode !== 'off') window.dispatchEvent(new CustomEvent('oliva:feel', { detail: { k, slot: 'd', day: true } }))
+}
+
+// Вчера ничего не отмечено — предложить закрыть день одним касанием
+function Yesterday({ today, open }) {
+  const k = addDays(today, -1)
+  const ms = dayMeals(k)
+  if (!ms || ms.some((m) => m.status) || get('dayskip:' + k)) return null
+  return (
+    <div className="card stack" style={{ marginTop: 14, gap: 10, padding: 14 }}>
+      <div className="h3">Вчера ела по меню?</div>
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn sm primary grow" onClick={() => dayDone(k)}>Да, всё</button>
+        <button className="btn sm grow" onClick={open}>Частично</button>
+        <button className="btn sm grow" onClick={() => put('dayskip:' + k, 'dayskip', { at: Date.now() })}>Нет</button>
+      </div>
     </div>
   )
 }
@@ -138,13 +173,13 @@ export function DaySheet({ day, onClose }) {
   const meals = day ? dayMeals(day) : null
   const plan = dayTotals(meals)
   const eaten = dayTotals(meals, true)
-  const n = day ? dayIndex(day) : null
   return (
     <>
       <Sheet open={!!day} onClose={onClose} title={day ? `${cap(weekday(day))}, ${fmtDay(day)}` : ''}>
         {day && meals && (
           <div className="stack" style={{ gap: 10 }}>
-            <div className="eyebrow" style={{ marginTop: -6 }}>День {(n % PLAN_DAYS) + 1} из {PLAN_DAYS} · неделя {Math.floor((n % PLAN_DAYS) / 7) + 1}</div>
+            <div className="eyebrow" style={{ marginTop: -6 }}>{phaseLabel(day)}</div>
+            {planAt(day)?.note && <div className="card flat small">🎄 {planAt(day).note}</div>}
             <div className="card row between" style={{ padding: 14 }}>
               <div>
                 <div className="num" style={{ fontFamily: 'var(--serif)', fontSize: 26, fontWeight: 600, lineHeight: 1.1 }}>
@@ -186,6 +221,7 @@ function MealCard({ m, onOpen }) {
           {m.slot === 'd' && m.portions === 2 ? ' · ×2 порции' : ''}
           {m.swapped ? ' · замена' : ''}
         </div>
+        {m.test && <div className="tiny" style={{ marginTop: 4, fontWeight: 700, color: 'var(--euca)' }}>{m.test.test.emoji} + проба: {m.test.text}</div>}
       </div>
       <motion.button
         whileTap={{ scale: 0.85 }}

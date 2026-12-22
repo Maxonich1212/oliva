@@ -4,8 +4,8 @@ import { AnimatePresence } from 'framer-motion'
 import { Scale, FlaskConical, Plus, TrendingDown, TrendingUp, FileText } from 'lucide-react'
 import { Report } from '../components/Report'
 import { useStore, byKind, put, remove } from '../lib/store'
-import { settings, todayKey, addDays, dayMeals, fmtDay, diffDays, dayIndex, parseKey } from '../lib/plan'
-import { PLAN_DAYS } from '../data/menu'
+import { settings, todayKey, addDays, dayMeals, fmtDay, diffDays, phase, parseKey } from '../lib/plan'
+import { testsSummary } from '../lib/tests'
 import { REC } from '../data/recipes'
 import { Sheet, Stepper } from '../components/ui'
 import { FEELS, FEEL_COLOR } from '../components/FeelPrompt'
@@ -36,21 +36,25 @@ export default function Progress() {
   const bmi = st.height ? cur / (st.height / 100) ** 2 : null
 
   // соблюдение плана
-  const startN = dayIndex(today, st)
-  let planned = 0, eaten = 0, swaps = 0
+  // текущий этап: по нему сетка дней и проценты
+  const ph = phase(today, st) || { stage: 1, len: 28, start: st.startDate }
+  const LEN = ph.len
+  const tests = testsSummary()
+  // изжога за последние 14 дней — повод обратить внимание
+  const burn = byKind('feel').filter((r) => r.id.split(':')[1] > addDays(today, -14) && (r.data.tags || []).includes('Изжога')).length
+  let planned = 0, eaten = 0
   const days = []
-  if (startN != null || diffDays(today, st.startDate) >= 0) {
-    const nDays = Math.min(PLAN_DAYS, diffDays(today, st.startDate) + 1)
+  if (diffDays(today, ph.start) >= 0) {
+    const nDays = Math.min(LEN, diffDays(today, ph.start) + 1)
     for (let i = 0; i < Math.max(0, nDays); i++) {
-      const k = addDays(st.startDate, i)
+      const k = addDays(ph.start, i)
       const ms = dayMeals(k, st) || []
       const fs = byKind('feel').filter((r) => r.id.startsWith(`feel:${k}:`))
       const avg = fs.length ? fs.reduce((a, r) => a + r.data.score, 0) / fs.length : null
       days.push({ k, avg })
-      if (k < today) planned += 4
+      if (k < today || (k === today && ms.every((m) => m.status))) planned += 4
       for (const m of ms) {
         if (m.status === 'eaten') eaten++
-        if (m.swapped) swaps++
       }
     }
   }
@@ -71,7 +75,8 @@ export default function Progress() {
     .slice(0, 5)
 
   const labs = byKind('lab').map((r) => ({ k: r.id.slice(4), ...r.data })).sort((a, b) => (a.k < b.k ? 1 : -1))
-  const daysLeft = diffDays(addDays(st.startDate, PLAN_DAYS), today)
+  const daysLeft = diffDays(st.stage2, today)
+  const retest = diffDays(today, st.startDate) >= 42 && !labs.some((l) => l.k > st.startDate)
 
   return (
     <div>
@@ -112,9 +117,9 @@ export default function Progress() {
 
       {/* Соблюдение */}
       <div className="row" style={{ gap: 10, marginTop: 12 }}>
-        <Stat big={days.length ? `${Math.min(days.length, PLAN_DAYS)}` : '0'} label={`из ${PLAN_DAYS} дней`} />
-        <Stat big={planned ? `${Math.round((eaten / planned) * 100)}%` : '—'} label="приёмов по плану" />
-        <Stat big={daysLeft > 0 ? daysLeft : '✓'} label={daysLeft > 0 ? 'дней до 2 этапа' : 'этап 1 пройден'} />
+        <Stat big={days.length || '0'} label={`из ${LEN} дней, этап ${ph.stage}`} />
+        <Stat big={planned ? `${Math.min(100, Math.round((eaten / planned) * 100))}%` : '—'} label="отмечено по плану" />
+        {ph.stage === 1 ? <Stat big={daysLeft} label="дней до 2 этапа" /> : <Stat big={`${tests.done}/${tests.total}`} label="проб пройдено" />}
       </div>
 
       {/* Самочувствие */}
@@ -123,8 +128,8 @@ export default function Progress() {
         <div className="tiny muted">Средняя оценка после еды</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6, marginTop: 12 }}>
           {['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map((d) => <div key={d} className="tiny muted" style={{ textAlign: 'center' }}>{d}</div>)}
-          {Array.from({ length: PLAN_DAYS }, (_, i) => {
-            const k = addDays(st.startDate, i)
+          {Array.from({ length: LEN }, (_, i) => {
+            const k = addDays(ph.start, i)
             const d = days.find((x) => x.k === k)
             const c = d?.avg == null ? null : FEEL_COLOR[Math.round(d.avg)]
             return (
@@ -139,6 +144,11 @@ export default function Progress() {
             <span key={s} className="tiny row" style={{ gap: 4 }}><i style={{ width: 10, height: 10, borderRadius: 3, background: FEEL_COLOR[s] }} />{l}</span>
           ))}
         </div>
+        {burn > 0 && (
+          <div className="small" style={{ marginTop: 12, color: burn >= 4 ? 'var(--terra)' : 'var(--ink2)' }}>
+            Изжога за две недели: {burn}. {burn >= 4 ? 'Это часто, покажи врачу.' : 'С утра лучше без помидоров и кофе натощак.'}
+          </div>
+        )}
         {sus.length > 0 && (
           <>
             <div className="divider" />
@@ -165,6 +175,7 @@ export default function Progress() {
           </div>
           <button className="btn sm" onClick={() => setLOpen(true)}><Plus size={16} /> Добавить</button>
         </div>
+        {retest && <div className="card flat small" style={{ marginTop: 10, padding: 12 }}>С начала диеты прошло больше 6 недель. Самое время пересдать липидный профиль: по нему видно, работает ли питание. Запись добавь сюда.</div>}
         {!labs.length && <div className="small muted" style={{ marginTop: 10 }}>Внеси последние анализы, а через 1,5–3 месяца — новые: здесь будет видно, как изменились цифры.</div>}
         {labs.length > 0 && (
           <div className="stack" style={{ gap: 8, marginTop: 12 }}>

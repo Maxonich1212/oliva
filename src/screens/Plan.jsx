@@ -4,12 +4,14 @@ import { BookOpen, Sprout, Leaf, ChevronRight, Search, CircleHelp } from 'lucide
 import { CheckerSheet } from '../components/Checker'
 import { PrepSheet, usePrep } from '../components/PrepSheet'
 import { useStore } from '../lib/store'
-import { settings, dayMeals, addDays, fmtDay, weekdayShort, todayKey, dayTotals, nutrition, baseAmounts, fmtQty, dayIndex } from '../lib/plan'
-import { PLAN_DAYS } from '../data/menu'
+import { settings, dayMeals, addDays, fmtDay, weekdayShort, todayKey, dayTotals, nutrition, baseAmounts, fmtQty, phase, diffDays } from '../lib/plan'
+import { STAGE2_DAYS } from '../data/stage2'
+import { testWeek, testsSummary } from '../lib/tests'
+import { TestsSheet } from '../components/Tests'
 import { RECIPES, SLOTS } from '../data/recipes'
 import { ING } from '../data/ingredients'
-import { Sheet, Macro } from '../components/ui'
-import { Reintro, Principles } from './Guide'
+import { Sheet, Macro, Segmented } from '../components/ui'
+import { Principles } from './Guide'
 import { DaySheet } from './Today'
 
 export default function Plan() {
@@ -20,13 +22,20 @@ export default function Plan() {
   const [guide, setGuide] = useState(null)
   const [openK, setOpenK] = useState(null)
   const prep = usePrep()
-  const n0 = dayIndex(today, st)
-  const cycleStart = n0 != null ? addDays(st.startDate, Math.floor(n0 / PLAN_DAYS) * PLAN_DAYS) : st.startDate
-  const [week, setWeek] = useState(n0 != null ? Math.floor((n0 % PLAN_DAYS) / 7) : 0)
+  const ph = phase(today, st)
+  // за неделю до второго этапа сразу показываем новое меню
+  const [stage, setStage] = useState(ph?.stage === 2 || ph?.after ? 2 : 1)
+  const [weekBy, setWeekBy] = useState({ 1: ph?.stage === 1 ? Math.floor(ph.n / 7) : 0, 2: ph?.stage === 2 ? Math.floor(ph.n / 7) : 0 })
+  const week = weekBy[stage]
+  const setWeek = (w) => setWeekBy({ ...weekBy, [stage]: w })
+  const start = stage === 1 ? st.startDate : st.stage2
+  const weeks = stage === 1 ? Math.max(1, Math.ceil(diffDays(st.stage2, st.startDate) / 7)) : Math.max(STAGE2_DAYS / 7, weekBy[2] + 1)
+  const tw = stage === 2 ? testWeek(addDays(start, week * 7), st) : null
+  const sum = testsSummary()
 
   return (
     <div>
-      <div className="eyebrow" style={{ marginTop: 10 }}>Low FODMAP · 4 недели</div>
+      <div className="eyebrow" style={{ marginTop: 10 }}>{stage === 1 ? 'Этап 1 · Low FODMAP' : 'Этап 2 · возвращаем продукты'}</div>
       <h1 className="h1" style={{ marginTop: 6 }}>Меню</h1>
 
       <div className="row" style={{ marginTop: 16, gap: 10 }}>
@@ -63,17 +72,34 @@ export default function Plan() {
         <ChevronRight size={18} className="muted" />
       </motion.button>
 
-      <div className="chips" style={{ marginTop: 18 }}>
-        {[0, 1, 2, 3].map((w) => (
+      <motion.button whileTap={{ scale: 0.98 }} className="card row" style={{ marginTop: 10, gap: 12, width: '100%', textAlign: 'left', padding: 14 }} onClick={() => setGuide('r')}>
+        <Sprout size={20} color="var(--olive)" />
+        <div className="grow">
+          <div className="h3">Пробы продуктов</div>
+          <div className="tiny muted">{sum.done ? `готово ${sum.done} из ${sum.total}` : 'что возвращаем, когда и какими порциями'}</div>
+        </div>
+        <ChevronRight size={18} className="muted" />
+      </motion.button>
+
+      <div style={{ marginTop: 18 }}>
+        <Segmented value={stage} onChange={setStage} options={[[1, 'Этап 1'], [2, 'Этап 2']]} />
+      </div>
+      <div className="chips" style={{ marginTop: 12 }}>
+        {Array.from({ length: weeks }, (_, w) => (
           <button key={w} className={'chip' + (week === w ? ' on' : '')} onClick={() => setWeek(w)}>
             Неделя {w + 1}
           </button>
         ))}
       </div>
+      {tw && (
+        <div className="small" style={{ margin: '12px 4px 0', color: 'var(--ink2)' }}>
+          {tw.kind === 'soft' ? '🌱 Мягкий старт, без проб' : tw.kind === 'pause' ? '🫶 Неделя отдыха, без проб' : tw.kind === 'test' ? `${tw.test.emoji} Проба недели: ${tw.test.food}` : '🎉 Все пробы позади'}
+        </div>
+      )}
 
       <div className="stack" style={{ marginTop: 12, gap: 10 }}>
         {Array.from({ length: 7 }, (_, i) => {
-          const k = addDays(cycleStart, week * 7 + i)
+          const k = addDays(start, week * 7 + i)
           const ms = dayMeals(k, st)
           if (!ms) return null
           const t = dayTotals(ms)
@@ -100,6 +126,7 @@ export default function Plan() {
                     <span className="grow" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: m.status === 'eaten' ? 'var(--muted)' : 'var(--ink)' }}>
                       {(m.recipe || m.ready).name}
                     </span>
+                    {m.test && <span title={m.test.text}>{m.test.test.emoji}</span>}
                     {m.status === 'eaten' && <span style={{ color: 'var(--olive)', fontWeight: 800 }}>✓</span>}
                   </div>
                 ))}
@@ -109,22 +136,11 @@ export default function Plan() {
         })}
       </div>
 
-      <motion.button whileTap={{ scale: 0.98 }} className="card row" style={{ marginTop: 16, gap: 12, width: '100%', textAlign: 'left' }} onClick={() => setGuide('r')}>
-        <Sprout size={22} color="var(--olive)" />
-        <div className="grow">
-          <div className="h3">После 4 недель: возвращаем продукты</div>
-          <div className="tiny muted">План второго этапа по группам FODMAP</div>
-        </div>
-        <ChevronRight size={18} className="muted" />
-      </motion.button>
-
       <RecipeLibrary open={lib} onClose={() => setLib(false)} />
       <DaySheet day={openK} onClose={() => setOpenK(null)} />
       <CheckerSheet open={guide === 'c'} onClose={() => setGuide(null)} />
       <PrepSheet open={guide === 'prep'} onClose={() => setGuide(null)} />
-      <Sheet open={guide === 'r'} onClose={() => setGuide(null)} title="Второй этап">
-        <Reintro />
-      </Sheet>
+      <TestsSheet open={guide === 'r'} onClose={() => setGuide(null)} />
       <Sheet open={guide === 'p'} onClose={() => setGuide(null)} title="Принципы питания">
         <Principles />
       </Sheet>
